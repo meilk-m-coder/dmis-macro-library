@@ -1,0 +1,147 @@
+DMISMN/'edge-point-surface-plane-opposite-side-referenced-deviation.dmi'
+$$ ============================================================================
+$$ EXAMPLE: Opposite-side trim measurement with plane and references
+$$
+$$ Test purpose:
+$$   - surrounding plane with 3 surface points
+$$   - opposite material side
+$$   - material thickness = 1.2 mm
+$$   - X/Y/Z reference compensation
+$$   - simulated reference deviations
+$$
+$$ Reference assignment:
+$$   RP1 -> Z reference, simulated -2.0 mm
+$$   RP2 -> X reference, simulated +1.0 mm
+$$   RP3 -> Y reference, simulated +2.0 mm
+$$
+$$ Expected reference contribution in the final trim-point result:
+$$   X = +1.0 mm
+$$   Y = +2.0 mm
+$$   Z = -2.0 mm
+$$
+$$ The material-side correction must not remove these reference deviations.
+$$ ============================================================================
+$$ ----------------------------------------------------------------------------
+$$ TEST INTENT AND VALIDATION
+$$ Opposite-side surrounding-plane strategy with thickness and simulated X/Y/Z reference deviations.
+$$ Expected: planned technical offsets must not create false result
+$$ deviations; reference offsets, when present, remain in the result.
+$$ The expected values must be verified against Quartis DMO output.
+$$ WARNING: Example geometry and GOTO paths are configuration-specific.
+$$ Do not execute on a physical machine without collision validation.
+$$ ----------------------------------------------------------------------------
+DISPLY/TERM,DMIS,STOR,DMIS
+FILNAM/'edge-point-surface-plane-opposite-side-referenced-deviation.dmo',05.2
+UNITS/MM,ANGDEC
+MODE/PROG,MAN
+
+D(WCS0)=TRANS/XORIG,0.0000,YORIG,0.0000,ZORIG,0.0000
+SAVE/D(WCS0)
+
+R(R_DATE_HEADER)=REPORT/DATE
+OUTPUT/R(R_DATE_HEADER)
+R(R_TIME_HEADER)=REPORT/TIME
+OUTPUT/R(R_TIME_HEADER)
+
+SNSET/APPRCH,6
+SNSET/RETRCT,6
+SNSLCT/SA(2628)
+
+DECL/LOCAL,INTGR,vector_convention,inverse_direction
+DECL/LOCAL,INTGR,surface_point_count
+DECL/LOCAL,REAL,thickness,moffset,probing_depth
+DECL/LOCAL,REAL,dist_form_pt,clearance_distance
+DECL/LOCAL,REAL,surface_point_distance
+DECL/LOCAL,CHAR,64,edge_point_name
+DECL/LOCAL,CHAR,64,ref_x,ref_y,ref_z
+
+vector_convention = ASSIGN/0
+inverse_direction = ASSIGN/1
+thickness = ASSIGN/1.2
+moffset = ASSIGN/0.0
+probing_depth = ASSIGN/0.3
+dist_form_pt = ASSIGN/3.0
+clearance_distance = ASSIGN/6.0
+surface_point_count = ASSIGN/3
+surface_point_distance = ASSIGN/1.0
+
+ref_z = ASSIGN/'RP1'
+ref_x = ASSIGN/'RP2'
+ref_y = ASSIGN/'RP3'
+
+$$ ----------------------------------------------------------------------------
+$$ RP1: Z reference, nominal Z = 82.4, commanded probing Z = 80.4
+$$ ----------------------------------------------------------------------------
+F(RP1)=FEAT/POINT,CART,$
+  473.000,270.000,82.400,$
+  0.00000,0.00000,-1.00000
+MEAS/POINT,F(RP1),1
+  PTMEAS/CART,$
+    473.000,270.000,80.400,$
+    0.00000,0.00000,-1.00000
+ENDMES
+
+$$ ----------------------------------------------------------------------------
+$$ RP2: X reference, nominal X = 470.0, simulated actual X = 471.0
+$$ ----------------------------------------------------------------------------
+F(RP2)=FEAT/POINT,CART,$
+  470.000,270.000,81.900,$
+  -1.00000,0.00000,0.00000
+MEAS/POINT,F(RP2),1
+  PTMEAS/CART,$
+    471.000,270.000,81.900,$
+    -1.00000,0.00000,0.00000
+ENDMES
+
+$$ ----------------------------------------------------------------------------
+$$ RP3: Y reference, nominal Y = 273.0, simulated actual Y = 275.0
+$$ ----------------------------------------------------------------------------
+F(RP3)=FEAT/POINT,CART,$
+  473.000,273.000,81.900,$
+  0.00000,1.00000,0.00000
+MEAS/POINT,F(RP3),1
+  PTMEAS/CART,$
+    473.000,275.000,81.900,$
+    0.00000,1.00000,0.00000
+ENDMES
+
+$$ ----------------------------------------------------------------------------
+$$ Nominal trim point
+$$ ----------------------------------------------------------------------------
+edge_point_name = ASSIGN/'EP1'
+F(@edge_point_name)=FEAT/EDGEPT,CART,$
+  480.000,273.000,83.400,$
+  0.00000,1.00000,0.00000,$
+  0.00000,0.00000,1.00000
+
+CALL/M(EDGE_POINT_MEASURE),$
+  edge_point_name,$
+  vector_convention,$
+  inverse_direction,$
+  thickness,$
+  moffset,$
+  probing_depth,$
+  dist_form_pt,$
+  clearance_distance,$
+  surface_point_count,$
+  surface_point_distance,$
+  ref_x,$
+  ref_y,$
+  ref_z
+
+$$ ----------------------------------------------------------------------------
+$$ Output all coordinate deviations
+$$ ----------------------------------------------------------------------------
+CALL/M(POINT_OUTPUT_RESET)
+CALL/M(POINT_TOL_CORTOL),$
+  edge_point_name,$
+  7,$
+  -5.000,5.000,$
+  -5.000,5.000,$
+  -5.000,5.000
+CALL/M(POINT_OUTPUT_WRITE),$
+  edge_point_name,$
+  2,$
+  1
+
+ENDFIL

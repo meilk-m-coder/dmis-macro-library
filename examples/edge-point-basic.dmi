@@ -1,0 +1,105 @@
+DMISMN/'edge-point-basic.dmi'
+$$ ============================================================================
+$$ EXAMPLE: Basic trim-point measurement from an EDGEPT definition
+$$
+$$ FEAT/EDGEPT supplies nominal XYZ, edge vector and surface vector.
+$$ EDGE_POINT_MEASURE then:
+$$   1. measures one form point as an ordinary point,
+$$   2. performs a safe bypass movement,
+$$   3. measures the technical edge position as an ordinary point,
+$$   4. constructs the final result point at the surface/edge position.
+$$
+$$ WARNING:
+$$ Validate all positions, sensor configurations and movements in simulation
+$$ before running this example on physical measurement equipment.
+$$ ============================================================================
+$$ ----------------------------------------------------------------------------
+$$ TEST INTENT AND VALIDATION
+$$ Basic single-form-point strategy without references, thickness or moffset.
+$$ Expected: planned technical offsets must not create false result
+$$ deviations; reference offsets, when present, remain in the result.
+$$ The expected values must be verified against Quartis DMO output.
+$$ WARNING: Example geometry and GOTO paths are configuration-specific.
+$$ Do not execute on a physical machine without collision validation.
+$$ ----------------------------------------------------------------------------
+DISPLY/TERM,DMIS,STOR,DMIS
+FILNAM/'edge-point-basic.dmo',05.2
+UNITS/MM,ANGDEC
+MODE/PROG,MAN
+
+D(WCS0)=TRANS/XORIG,0.0000,YORIG,0.0000,ZORIG,0.0000
+SAVE/D(WCS0)
+
+R(R_DATE_HEADER)=REPORT/DATE
+OUTPUT/R(R_DATE_HEADER)
+R(R_TIME_HEADER)=REPORT/TIME
+OUTPUT/R(R_TIME_HEADER)
+
+$$ Replace with a sensor configuration valid for the target system.
+SNSET/APPRCH,6
+SNSET/RETRCT,6
+SNSLCT/SA(2628)
+
+DECL/LOCAL,INTGR,vector_convention,inverse_direction
+DECL/LOCAL,INTGR,surface_point_count
+DECL/LOCAL,REAL,thickness,moffset,probing_depth
+DECL/LOCAL,REAL,dist_form_pt,clearance_distance
+DECL/LOCAL,REAL,surface_point_distance
+DECL/LOCAL,CHAR,64,edge_point_name
+
+$$ Basic one-form-point strategy.
+vector_convention = ASSIGN/0
+inverse_direction = ASSIGN/0
+thickness = ASSIGN/0.0
+moffset = ASSIGN/0.0
+probing_depth = ASSIGN/0.3
+dist_form_pt = ASSIGN/3.0
+clearance_distance = ASSIGN/6.0
+surface_point_count = ASSIGN/1
+surface_point_distance = ASSIGN/0.0
+
+$$ Nominal input geometry:
+$$   edge coordinate:       480.0,273.0,83.4
+$$   edge vector:           0.0,1.0,0.0
+$$   surface vector:        0.0,0.0,1.0
+$$
+$$ Expected nominal strategy positions:
+$$   form point:            480.0,270.0,83.4
+$$   clear form position:   480.0,270.0,89.4
+$$   bypass position:       480.0,279.0,89.4
+$$   technical edge point:  480.0,273.0,83.1
+edge_point_name = ASSIGN/'EP1'
+F(@edge_point_name)=FEAT/EDGEPT,CART,$
+  480.000,273.000,83.400,$
+  0.00000,1.00000,0.00000,$
+  0.00000,0.00000,1.00000
+
+CALL/M(EDGE_POINT_MEASURE),$
+  edge_point_name,$
+  vector_convention,$
+  inverse_direction,$
+  thickness,$
+  moffset,$
+  probing_depth,$
+  dist_form_pt,$
+  clearance_distance,$
+  surface_point_count,$
+  surface_point_distance,$
+  '',$
+  '',$
+  ''
+
+$$ Output all coordinate axes to expose X/Y/Z deviations in the DMO.
+CALL/M(POINT_OUTPUT_RESET)
+CALL/M(POINT_TOL_CORTOL),$
+  edge_point_name,$
+  7,$
+  -0.500,0.500,$
+  -0.500,0.500,$
+  -0.500,0.500
+CALL/M(POINT_OUTPUT_WRITE),$
+  edge_point_name,$
+  2,$
+  1
+
+ENDFIL

@@ -6,6 +6,40 @@ The project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added - Edge / Trim Point Measurement
+
+- Added `EDGE_POINT_MEASURE` to `src/QuartisSystemMacros.dmi` without splitting the existing Quartis system macro library.
+- Added measurement from a nominal `FEAT/EDGEPT` definition, producing a constructed actual point under the original feature name.
+- Added single form-point and surrounding-plane measurement strategies.
+- Added configurable standard/Volkswagen and Daimler vector conventions, default/opposite-side measurement, material-thickness correction, measurement offset (`moffset`), probing depth, form-point distance, and clearance distance.
+- Added independent X, Y, and Z reference-feature compensation; measured reference deviations are retained in the final result.
+- Added actual surface-plane evaluation, technical edge-vector projection, and result construction/correction using `PROJPT` and `MOVEPT`.
+- Documented the auxiliary features `_FORM`, `_PLN`, and `_MEAS` and their technical measurement positions.
+
+### Examples and test evidence
+
+- Added nine regular EDGE integration examples covering basic, referenced, referenced-with-deviation, surrounding-plane, opposite-side, and Daimler-convention measurement.
+- Added matching WM | Quartis DMO output artifacts and screenshots for the nine regular tests.
+- Recorded nominal final XYZ deviations of `(0, 0, 0) mm` in six nominal scenarios.
+- Recorded final reference deviations of `(-5, +5, +5) mm` in two standard-side scenarios and `(+1, +2, -2) mm` in the opposite-side referenced scenario.
+- Added a separate historical artificial-plane-tilt diagnostic combining `moffset = +2.0 mm`, `probing_depth = 0.3 mm`, opposite-side probing, and a temporary `0.10 mm/mm` tilt injection into surface probing coordinates.
+- Preserved the historical M39 DMO and screenshot, with recorded final XYZ deviations of `(0, -0.028231, -0.282308) mm`. These are observations rather than independent proof of all intermediate geometric calculations.
+- Kept the historical test-only library isolated under `tests/experimental/artificial-plane-tilt/`, without the vendor-supplied WENZEL `EndOfDay` macro block. The productive library does not include the artificial tilt injection.
+
+### Documentation
+
+- Added `docs/edge-measurement.md` covering all 13 macro parameters, measurement modes, material/vector conventions, reference handling, technical corrections, and safety considerations.
+- Added `tests/edge-measurement.md` with the nine regular integration cases, the historical diagnostic, DMO evidence, and open validation cases.
+- Added `tests/experimental/artificial-plane-tilt/README.md` describing the test-only modification and its limitations.
+- Expanded the root `README.md` with EDGE functionality, examples, test evidence, screenshots, and links to the technical documentation.
+- Documented the known limitation that the actual vector of the constructed output point may differ from the actual technical `_MEAS` probing vector even when corrected XYZ coordinates are valid.
+
+### Validation notes
+
+- The recorded integration results do not certify collision-free operation or suitability for production use.
+- The historical tilted-plane diagnostic must not be treated as an ordinary regression test of the unmodified productive library.
+- Additional verification remains open for selected nonzero-offset, actual-plane-normal, and vector-degeneracy cases.
+
 ### Planned
 
 - Additional validation of measurement strategies in WM | Quartis
