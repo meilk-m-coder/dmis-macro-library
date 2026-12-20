@@ -7,7 +7,7 @@ $$
 $$ Library:          DMIS Macro Library
 $$ Target system:    WM | Quartis
 $$ DMIS version:     5.2
-$$ Library version:  0.1.0
+$$ Library version:  0.2.0
 $$ Status:           Experimental
 $$ Author:           meilk-m-coder
 $$ License:          MIT
@@ -15,8 +15,8 @@ $$
 $$ Repository:
 $$ https://github.com/meilk-m-coder/dmis-macro-library
 $$
-$$ This library provides reusable macros for point measurement,
-$$ tolerance generation and result output.
+$$ This library provides reusable macros for point and edge/trim-point
+$$ measurement, tolerance generation and result output.
 $$
 $$ ============================================================================
 
