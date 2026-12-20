@@ -1,0 +1,94 @@
+DMISMN/'edge-point-surface-plane-moffset-opposite-side.dmi'
+$$ ============================================================================
+$$ TEST ONLY: Trim-point plane tilt with moffset and opposite-side probing
+$$
+$$ Test purpose:
+$$   - surrounding plane with 3 surface points
+$$   - moffset = 2.0 mm along the active surface vector
+$$   - probing_depth = 0.3 mm
+$$   - no material-side change
+$$   - no reference compensation
+$$   - requires the TEST-ONLY library in tests/experimental/artificial-plane-tilt/
+$$   - artificial tilt slope 0.10 mm/mm applied to plane PTMEAS Z
+$$   - expected numerical result must be compared with the recorded DMO
+$$   - never run on physical equipment without machine-specific validation
+$$
+$$ Expected behavior:
+$$   The plane probing geometry is shifted by moffset.
+$$   moffset is a technical measurement offset and must not remain as a
+$$   deviation in the final trim-point result.
+$$   This diagnostic also intentionally introduces a tilted measured plane.
+$$   A nonzero final deviation may therefore remain; do not treat
+$$   this as an expected zero-deviation nominal test.
+$$ ============================================================================
+DISPLY/TERM,DMIS,STOR,DMIS
+FILNAM/'edge-point-surface-plane-moffset-opposite-side.dmo',05.2
+UNITS/MM,ANGDEC
+MODE/PROG,MAN
+
+D(WCS0)=TRANS/XORIG,0.0000,YORIG,0.0000,ZORIG,0.0000
+SAVE/D(WCS0)
+
+R(R_DATE_HEADER)=REPORT/DATE
+OUTPUT/R(R_DATE_HEADER)
+R(R_TIME_HEADER)=REPORT/TIME
+OUTPUT/R(R_TIME_HEADER)
+
+SNSET/APPRCH,6
+SNSET/RETRCT,6
+SNSLCT/SA(2628)
+
+DECL/LOCAL,INTGR,vector_convention,inverse_direction
+DECL/LOCAL,INTGR,surface_point_count
+DECL/LOCAL,REAL,thickness,moffset,probing_depth
+DECL/LOCAL,REAL,dist_form_pt,clearance_distance
+DECL/LOCAL,REAL,surface_point_distance
+DECL/LOCAL,CHAR,64,edge_point_name
+
+vector_convention = ASSIGN/0
+inverse_direction = ASSIGN/1
+thickness = ASSIGN/0.0
+moffset = ASSIGN/2.0
+probing_depth = ASSIGN/0.3
+dist_form_pt = ASSIGN/3.0
+clearance_distance = ASSIGN/6.0
+surface_point_count = ASSIGN/3
+surface_point_distance = ASSIGN/1.0
+
+edge_point_name = ASSIGN/'EP1'
+F(@edge_point_name)=FEAT/EDGEPT,CART,$
+  480.000,273.000,83.400,$
+  0.00000,1.00000,0.00000,$
+  0.00000,0.00000,1.00000
+
+CALL/M(EDGE_POINT_MEASURE),$
+  edge_point_name,$
+  vector_convention,$
+  inverse_direction,$
+  thickness,$
+  moffset,$
+  probing_depth,$
+  dist_form_pt,$
+  clearance_distance,$
+  surface_point_count,$
+  surface_point_distance,$
+  '',$
+  '',$
+  ''
+
+$$ ----------------------------------------------------------------------------
+$$ Output all coordinate deviations
+$$ ----------------------------------------------------------------------------
+CALL/M(POINT_OUTPUT_RESET)
+CALL/M(POINT_TOL_CORTOL),$
+  edge_point_name,$
+  7,$
+  -0.500,0.500,$
+  -0.500,0.500,$
+  -0.500,0.500
+CALL/M(POINT_OUTPUT_WRITE),$
+  edge_point_name,$
+  2,$
+  1
+
+ENDFIL

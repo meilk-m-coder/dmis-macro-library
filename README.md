@@ -142,6 +142,7 @@ Detailed technical documentation is available under `docs/`:
 | [point-tolerances.md](docs/point-tolerances.md) | Coordinate, vector-based, normal/profile and position tolerances |
 | [point-output.md](docs/point-output.md) | Output state, separate output and combined output |
 | [customer-conventions.md](docs/customer-conventions.md) | Generic and customer-specific naming and measurement conventions |
+| [edge-measurement.md](docs/edge-measurement.md) | Edge/trim-point measurement, reference compensation, material-side conventions and technical result construction |
 
 ## Examples
 
@@ -256,6 +257,12 @@ This allows both output concepts to be compared using otherwise equivalent toler
 
 ![Tolerance and output strategies](screenshots/tolerance-output.png)
 
+### Experimental hexagon measurement
+
+The `HEX_MEASURE` strategy evaluates an internal hexagonal feature using auxiliary geometry and a circle-like result. Diameter, position and coordinate tolerance output remains explicitly defined in the calling DMIS program; it is not handled by the `POINT_OUTPUT_*` macros.
+
+![Experimental hexagon measurement](screenshots/hexagon-experimental.png)
+
 ## DMO test artifacts
 
 The `dmo/` directory contains DMO result files generated while executing the example programs during development and testing.
@@ -286,6 +293,97 @@ The DMO artifacts can be used to review generated output such as:
 The files document individual test runs only. They are not certified reference results for other machines, workpieces, probe configurations, software versions, or measurement environments. A changed library version may intentionally produce different output.
 
 Additional information is available in [dmo/README.md](dmo/README.md).
+
+## Edge / Trim Point Measurement
+
+The library includes `EDGE_POINT_MEASURE`, a reusable measurement strategy for trim and edge points in WM | Quartis.
+
+The macro accepts a nominal `FEAT/EDGEPT` definition and constructs an actual point feature using the original feature name.
+
+### Features
+
+- Single form-point measurement
+- Surrounding-plane measurement using three or more surface points
+- Standard / Volkswagen and Daimler vector conventions
+- Measurement from the default or opposite material side
+- Material-thickness compensation
+- Additional measurement offset (`moffset`)
+- Configurable probing depth and clearance distance
+- Independent X, Y and Z reference compensation
+- Evaluation of the actual measured surface normal
+- Construction and correction using `PROJPT` and `MOVEPT`
+
+The measurement strategy generates auxiliary features using the suffixes `_FORM`, `_PLN` and `_MEAS`.
+
+The final output point retains the original feature name.
+
+For the complete macro interface, parameter descriptions and known limitations, see [Edge Measurement Documentation](docs/edge-measurement.md).
+
+### Edge measurement examples
+
+The following integration examples demonstrate the available measurement strategies.
+
+| Example | Demonstrates |
+|---|---|
+| [`edge-point-basic.dmi`](examples/edge-point-basic.dmi) | Basic single form-point measurement |
+| [`edge-point-referenced.dmi`](examples/edge-point-referenced.dmi) | Measurement with nominal reference features |
+| [`edge-point-referenced-with-deviation.dmi`](examples/edge-point-referenced-with-deviation.dmi) | Single form-point measurement with simulated XYZ reference deviations |
+| [`edge-point-surface-plane.dmi`](examples/edge-point-surface-plane.dmi) | Surrounding-plane measurement |
+| [`edge-point-surface-plane-referenced.dmi`](examples/edge-point-surface-plane-referenced.dmi) | Surrounding-plane measurement with nominal references |
+| [`edge-point-surface-plane-referenced-with-deviation.dmi`](examples/edge-point-surface-plane-referenced-with-deviation.dmi) | Surrounding-plane measurement with simulated XYZ deviations |
+| [`edge-point-surface-plane-opposite-side.dmi`](examples/edge-point-surface-plane-opposite-side.dmi) | Opposite-side measurement |
+| [`edge-point-surface-plane-opposite-side-referenced-deviation.dmi`](examples/edge-point-surface-plane-opposite-side-referenced-deviation.dmi) | Opposite-side measurement with simulated reference deviations |
+| [`edge-point-surface-plane-daimler.dmi`](examples/edge-point-surface-plane-daimler.dmi) | Daimler through-material vector convention |
+| [`edge-point-surface-plane-moffset-opposite-side.dmi`](examples/edge-point-surface-plane-moffset-opposite-side.dmi) | Historical diagnostic with artificial plane tilt, measurement offset and opposite-side probing |
+
+All examples are located in `examples/`.
+
+### Test evidence
+
+The nine standard integration scenarios have recorded Quartis DMO results and corresponding screenshots.
+
+The final coordinate deviations demonstrate nominal behavior or the preservation of intentionally introduced reference deviations.
+
+Detailed results and evidence links are available in the [EDGE Measurement Test Matrix](tests/edge-measurement.md).
+
+### Historical artificial-plane-tilt diagnostic
+
+An additional diagnostic test was performed using a temporarily modified macro library.
+
+This test combines:
+
+- Artificial surface-plane tilt
+- `moffset = +2.0 mm`
+- `probing_depth = 0.3 mm`
+- Opposite-side measurement
+- Actual-plane-based return correction
+
+The artificial tilt is generated by modifying the technical surface probing coordinates. It does not represent a change to the CAD geometry.
+
+The test-only library and its methodology are documented in the [artificial-plane-tilt diagnostic](tests/experimental/artificial-plane-tilt/README.md).
+
+**Important:** The test-only library must never replace the productive `src/QuartisSystemMacros.dmi`.
+
+### Known limitation
+
+The final point coordinates can be correctly constructed or shifted using `MOVEPT`, while the actual vector of the output point may differ from the actual probing vector of the technical `_MEAS` point.
+
+This behavior is documented and must be considered when interpreting orientation-related results.
+
+The recorded tests do not constitute certification for production use or collision-free machine operation.
+
+
+### EDGE test artifacts
+
+Nine standard EDGE scenarios have corresponding `__M1.dmo` exports and screenshots. The historical artificial-plane-tilt diagnostic has a separate `__M39.dmo` export and uses a test-only library. See the [EDGE test matrix](tests/edge-measurement.md) for expected and recorded deviations.
+
+![EDGE point basic measurement](screenshots/edge-point-basic.png)
+
+![EDGE point surrounding-plane measurement](screenshots/edge-point-surface-plane.png)
+
+![EDGE opposite-side referenced deviation](screenshots/edge-point-surface-plane-opposite-side-referenced-deviation.png)
+
+![Historical artificial-plane-tilt diagnostic](screenshots/edge-point-surface-plane-moffset-opposite-side.png)
 
 ## Reference compensation
 
@@ -477,15 +575,7 @@ See [docs/customer-conventions.md](docs/customer-conventions.md).
 
 ## Experimental strategies
 
-Experimental or specialized strategies are kept separate from the stable point-macro API.
-
-See:
-
-```text
-experimental/
-```
-
-The current experimental area includes the `HEX_*` strategy for internal hexagonal features.
+Experimental or specialized strategies are identified within the main library. The `HEX_*` macros for internal hexagonal features remain in `src/QuartisSystemMacros.dmi`; there is no separate `experimental/` source directory.
 
 Experimental code should be validated carefully before use and may change independently of the stable core macros.
 
@@ -532,32 +622,42 @@ A syntactically valid DMIS program does not guarantee a safe machine movement or
 
 ```text
 dmis-macro-library/
-|
 |-- README.md
 |-- LICENSE
 |-- CHANGELOG.md
-|
 |-- src/
 |   `-- QuartisSystemMacros.dmi
-|
 |-- docs/
 |   |-- architecture.md
+|   |-- customer-conventions.md
+|   |-- edge-measurement.md
 |   |-- point-measurement.md
-|   |-- point-tolerances.md
 |   |-- point-output.md
-|   `-- customer-conventions.md
-|
+|   `-- point-tolerances.md
 |-- examples/
 |   |-- point-basic.dmi
 |   |-- point-referenced.dmi
 |   |-- point-referenced-with-deviation.dmi
 |   |-- point-surface-plane.dmi
 |   |-- tolerance-output.dmi
-|   `-- hexagon-experimental.dmi
-|
+|   |-- hexagon-experimental.dmi
+|   |-- edge-point-basic.dmi
+|   |-- edge-point-referenced.dmi
+|   |-- edge-point-referenced-with-deviation.dmi
+|   |-- edge-point-surface-plane.dmi
+|   |-- edge-point-surface-plane-referenced.dmi
+|   |-- edge-point-surface-plane-referenced-with-deviation.dmi
+|   |-- edge-point-surface-plane-opposite-side.dmi
+|   |-- edge-point-surface-plane-opposite-side-referenced-deviation.dmi
+|   |-- edge-point-surface-plane-daimler.dmi
+|   |-- edge-point-surface-plane-moffset-opposite-side.dmi
 |-- tests/
-|   `-- README.md
-|
+|   |-- README.md
+|   |-- edge-measurement.md
+|   `-- experimental/
+|       `-- artificial-plane-tilt/
+|           |-- README.md
+|           `-- QuartisSystemMacros-tilt-test.dmi
 |-- dmo/
 |   |-- README.md
 |   |-- point-basic__M1.dmo
@@ -565,22 +665,42 @@ dmis-macro-library/
 |   |-- point-referenced-with-deviation__M1.dmo
 |   |-- point-surface-plane__M1.dmo
 |   |-- tolerance-output__M1.dmo
-|   `-- hexagon-experimental__M1.dmo
-|
+|   |-- hexagon-experimental__M1.dmo
+|   |-- edge-point-basic__M1.dmo
+|   |-- edge-point-referenced__M1.dmo
+|   |-- edge-point-referenced-with-deviation__M1.dmo
+|   |-- edge-point-surface-plane__M1.dmo
+|   |-- edge-point-surface-plane-referenced__M1.dmo
+|   |-- edge-point-surface-plane-referenced-with-deviation__M1.dmo
+|   |-- edge-point-surface-plane-opposite-side__M1.dmo
+|   |-- edge-point-surface-plane-opposite-side-referenced-deviation__M1.dmo
+|   |-- edge-point-surface-plane-daimler__M1.dmo
+|   |-- edge-point-surface-plane-moffset-opposite-side__M39.dmo
 `-- screenshots/
     |-- point-basic.png
     |-- point-referenced.png
     |-- point-referenced-with-deviation.png
     |-- point-surface-plane.png
+    |-- point-surface-plane-result.png
     |-- tolerance-output.png
-    `-- hexagon-experimental.png
+    |-- hexagon-experimental.png
+    |-- edge-point-basic.png
+    |-- edge-point-referenced.png
+    |-- edge-point-referenced-with-deviation.png
+    |-- edge-point-surface-plane.png
+    |-- edge-point-surface-plane-referenced.png
+    |-- edge-point-surface-plane-referenced-with-deviation.png
+    |-- edge-point-surface-plane-opposite-side.png
+    |-- edge-point-surface-plane-opposite-side-referenced-deviation.png
+    |-- edge-point-surface-plane-daimler.png
+    |-- edge-point-surface-plane-moffset-opposite-side.png
 ```
 
 ## Versioning
 
 The project uses semantic versioning.
 
-The initial public development version is planned as:
+The first public development release is:
 
 ```text
 0.1.0
@@ -600,7 +720,7 @@ The repository uses three complementary forms of test documentation:
 2. **Screenshots** under `screenshots/` document execution and geometric behavior observed during development testing.
 3. **DMO artifacts** under `dmo/` preserve the generated result output for review.
 
-The detailed test matrix is maintained in [tests/README.md](tests/README.md).
+The general test matrix is maintained in [tests/README.md](tests/README.md). The EDGE integration tests and historical diagnostic are documented in [tests/edge-measurement.md](tests/edge-measurement.md).
 
 The matrix includes:
 
@@ -619,8 +739,6 @@ The matrix includes:
 A test result marked `PASS` documents successful execution of the defined test scenario in the recorded test environment.
 
 It does **not** certify the library for unrestricted production use or guarantee equivalent behavior on another machine, probe system, workpiece, fixture, or software version.
-
-Testing on one configuration does not guarantee safe or correct operation on another machine, probe system, fixture, workpiece, or software version.
 
 ## Contributing
 

@@ -6,6 +6,18 @@ The test matrix is intended to verify calculation logic, macro state handling, f
 
 > Passing these tests does not certify a macro or measurement strategy as safe for production use. Machine movements, probe configurations, collision risks, fixtures, workpieces, and measurement-system behavior must be validated separately on the target system.
 
+## Edge / Trim Point Measurement
+
+The `EDGE_POINT_MEASURE` integration tests are documented separately in the
+[EDGE Measurement Test Matrix](edge-measurement.md).
+
+The test matrix includes nine standard integration scenarios with recorded
+Quartis DMO results and a historical diagnostic covering artificial plane
+tilt, measurement offset, and opposite-side probing.
+
+The historical diagnostic uses a separate test-only macro library and
+must not be confused with the productive library.
+
 ## Test status
 
 The following status values are used:

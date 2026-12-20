@@ -889,6 +889,428 @@ M(POINT_MEASURE)=MACRO/point_name,$
 
 ENDMAC
 
+$$ ----------------------------------------------------------------------------
+$$ GENERIC EDGE-POINT MEASUREMENT
+$$ ----------------------------------------------------------------------------
+$$
+$$ Measures a trim/edge point from a nominal FEAT/EDGEPT definition. EDGEPT is
+$$ used only as the input container; the public result is a FEAT/POINT at the
+$$ original nominal trim coordinate.
+$$
+$$ Two strategies are supported:
+$$   surface_point_count < 3  : single form-point strategy
+$$   surface_point_count >= 3 : surrounding-plane strategy
+$$
+$$ NOMINAL / ACTUAL PRINCIPLE
+$$   Technical displacements belong to the nominal helper-feature definitions:
+$$   material side, moffset and probing_depth must not appear as false
+$$   deviations. Reference offsets and real measured deviations remain visible.
+$$
+$$ VECTOR CONVENTIONS / MATERIAL SIDE
+$$   vector_convention = 0 : VW / standard, surface vector points away material
+$$   vector_convention = 1 : Daimler, surface vector points through material
+$$
+$$   The tested material-side combinations are:
+$$     VW normal       (0/0): no thickness return
+$$     VW opposite     (0/1): thickness return against actual plane normal
+$$     Daimler normal  (1/0): thickness return against actual plane normal
+$$     Daimler inverse (1/1): no thickness return
+$$
+$$ SURROUNDING-PLANE STRATEGY
+$$   - _PLN is measured at the complete technical plane position.
+$$   - The actual plane normal becomes the active surface normal.
+$$   - The nominal edge probing vector is projected into the actual plane and
+$$     normalized. The resulting adapted edge vector is used BOTH in the _MEAS
+$$     feature definition and PTMEAS. This is required for consistent Quartis
+$$     probe-radius compensation on tilted planes.
+$$   - _MEAS is positioned exactly probing_depth from the measured technical
+$$     plane along its actual normal.
+$$   - The final public point is created by MOVEPT from FA(_MEAS). probing_depth,
+$$     moffset and optional material-thickness return are handled along the
+$$     measured actual plane normal.
+$$   - No persistent _SURF or _PARTO helper feature is required.
+$$
+$$ MATERIAL RETURN FOR THE PLANE STRATEGY
+$$   material_return_shift is zero unless a material-thickness return is needed.
+$$   For VW opposite-side (0/1) and Daimler non-inverted (1/0), it is
+$$   -thickness, i.e. against the measured actual plane normal.
+$$
+$$   final normal shift = probing_depth - moffset + material_return_shift
+$$
+$$ OFFSETS AND REFERENCES
+$$   moffset is part of the nominal technical helper geometry and is removed
+$$   from the public result. Optional XYZ references move actual probing only;
+$$   their deviations therefore remain in the measured/public result.
+$$
+$$ TESTED REGRESSION AREAS
+$$   The current implementation has been tested with VW and Daimler vector
+$$   conventions, normal/inverted material side, thickness, moffset, probing
+$$   depth, reference deviations and an intentionally tilted surrounding plane.
+$$   The artificial tilt belongs to test libraries only and is NOT present here.
+$$
+$$ KNOWN QUARTIS BEHAVIOUR
+$$   MOVEPT preserves the corrected XYZ result but the public point can retain
+$$   its nominal edge vector instead of the adapted actual _MEAS edge vector.
+$$   Physical _MEAS probing nonetheless uses the adapted edge vector.
+$$ ----------------------------------------------------------------------------
+M(EDGE_POINT_MEASURE)=MACRO/edge_point_name,$
+                            vector_convention,$
+                            inverse_direction,$
+                            thickness,$
+                            moffset,$
+                            probing_depth,$
+                            dist_form_pt,$
+                            clearance_distance,$
+                            surface_point_count,$
+                            surface_point_distance,$
+                            ref_x,$
+                            ref_y,$
+                            ref_z
+  DECL/LOCAL,INTGR,loop
+  DECL/LOCAL,REAL,pi_value,angle_value
+  DECL/LOCAL,REAL,point_x,point_y,point_z
+  DECL/LOCAL,REAL,plane_x,plane_y,plane_z
+  DECL/LOCAL,REAL,plane_i,plane_j,plane_k
+  DECL/LOCAL,REAL,basis1_i,basis1_j,basis1_k
+  DECL/LOCAL,REAL,basis2_i,basis2_j,basis2_k
+  DECL/LOCAL,REAL,plan_x,plan_y,plan_z
+  DECL/LOCAL,REAL,edge_i,edge_j,edge_k
+  DECL/LOCAL,REAL,nom_edge_i,nom_edge_j,nom_edge_k
+  DECL/LOCAL,REAL,actual_edge_i,actual_edge_j,actual_edge_k
+  DECL/LOCAL,REAL,edge_dot_surface
+  DECL/LOCAL,REAL,surface_i,surface_j,surface_k
+  DECL/LOCAL,REAL,nom_surface_i,nom_surface_j,nom_surface_k
+  DECL/LOCAL,REAL,active_nom_surface_i,active_nom_surface_j,active_nom_surface_k
+  DECL/LOCAL,REAL,form_nom_x,form_nom_y,form_nom_z
+  DECL/LOCAL,REAL,form_x,form_y,form_z
+  DECL/LOCAL,REAL,form_act_x,form_act_y,form_act_z
+  DECL/LOCAL,REAL,surface_deviation
+  DECL/LOCAL,REAL,edge_surface_x,edge_surface_y,edge_surface_z
+  DECL/LOCAL,REAL,edge_measure_nom_x,edge_measure_nom_y,edge_measure_nom_z
+  DECL/LOCAL,REAL,edge_measure_x,edge_measure_y,edge_measure_z
+  DECL/LOCAL,REAL,clear_form_x,clear_form_y,clear_form_z
+  DECL/LOCAL,REAL,clear_edge_x,clear_edge_y,clear_edge_z
+  DECL/LOCAL,REAL,ref_offset_x,ref_offset_y,ref_offset_z
+  DECL/LOCAL,REAL,ref_nominal_value,ref_actual_value
+  DECL/LOCAL,REAL,surface_shift
+  DECL/LOCAL,REAL,result_shift_x,result_shift_y,result_shift_z
+  DECL/LOCAL,REAL,technical_surface_shift
+  DECL/LOCAL,REAL,material_return_shift
+  DECL/LOCAL,VECTOR,edge_vec,surface_vec
+  DECL/LOCAL,VECTOR,actual_edge_vec
+  DECL/LOCAL,VECTOR,active_surface_vec
+  DECL/LOCAL,VECTOR,reference_vec
+  DECL/LOCAL,VECTOR,basis1_vec,basis2_vec
+  DECL/LOCAL,CHAR,64,form_point_name
+  DECL/LOCAL,CHAR,64,edge_measure_name
+  DECL/LOCAL,CHAR,64,plane_name
+
+  $$ Read and normalize the nominal EDGEPT definition.
+  plan_x = OBTAIN/F(@edge_point_name),3
+  plan_y = OBTAIN/F(@edge_point_name),4
+  plan_z = OBTAIN/F(@edge_point_name),5
+  edge_i = OBTAIN/F(@edge_point_name),6
+  edge_j = OBTAIN/F(@edge_point_name),7
+  edge_k = OBTAIN/F(@edge_point_name),8
+  edge_vec = ASSIGN/VUNIT(VCART(edge_i,edge_j,edge_k))
+  edge_i = ASSIGN/VECX(edge_vec)
+  edge_j = ASSIGN/VECY(edge_vec)
+  edge_k = ASSIGN/VECZ(edge_vec)
+  nom_edge_i = ASSIGN/edge_i
+  nom_edge_j = ASSIGN/edge_j
+  nom_edge_k = ASSIGN/edge_k
+  surface_i = OBTAIN/F(@edge_point_name),9
+  surface_j = OBTAIN/F(@edge_point_name),10
+  surface_k = OBTAIN/F(@edge_point_name),11
+  surface_vec = ASSIGN/VUNIT($
+    VCART(surface_i,surface_j,surface_k))
+  surface_i = ASSIGN/VECX(surface_vec)
+  surface_j = ASSIGN/VECY(surface_vec)
+  surface_k = ASSIGN/VECZ(surface_vec)
+  nom_surface_i = ASSIGN/surface_i
+  nom_surface_j = ASSIGN/surface_j
+  nom_surface_k = ASSIGN/surface_k
+
+  $$ Public result remains nominal at the original EDGEPT position.
+  F(@edge_point_name)=FEAT/POINT,CART,$
+    plan_x,plan_y,plan_z,$
+    edge_i,edge_j,edge_k
+
+  $$ Optional XYZ reference deviations affect actual probing only.
+  ref_offset_x = ASSIGN/0.0
+  ref_offset_y = ASSIGN/0.0
+  ref_offset_z = ASSIGN/0.0
+  IF/(ref_x .NE. '')
+    ref_nominal_value = OBTAIN/F(@ref_x),3
+    ref_actual_value = OBTAIN/FA(@ref_x),3
+    ref_offset_x = ASSIGN/ref_actual_value - ref_nominal_value
+  ENDIF
+  IF/(ref_y .NE. '')
+    ref_nominal_value = OBTAIN/F(@ref_y),4
+    ref_actual_value = OBTAIN/FA(@ref_y),4
+    ref_offset_y = ASSIGN/ref_actual_value - ref_nominal_value
+  ENDIF
+  IF/(ref_z .NE. '')
+    ref_nominal_value = OBTAIN/F(@ref_z),5
+    ref_actual_value = OBTAIN/FA(@ref_z),5
+    ref_offset_z = ASSIGN/ref_actual_value - ref_nominal_value
+  ENDIF
+
+  $$ Determine nominal technical material side and active probing direction.
+  surface_shift = ASSIGN/0.0
+  IF/(vector_convention .EQ. 1)
+    IF/(inverse_direction .EQ. 0)
+      surface_shift = ASSIGN/thickness
+    ELSE
+      surface_i = ASSIGN/-surface_i
+      surface_j = ASSIGN/-surface_j
+      surface_k = ASSIGN/-surface_k
+    ENDIF
+  ELSE
+    IF/(inverse_direction .EQ. 1)
+      surface_shift = ASSIGN/-thickness
+      surface_i = ASSIGN/-surface_i
+      surface_j = ASSIGN/-surface_j
+      surface_k = ASSIGN/-surface_k
+    ENDIF
+  ENDIF
+
+  $$ Preserve the active nominal surface direction after applying the
+  $$ vector convention. This is the direction used by moffset and probing_depth
+  $$ in nominal helper-feature definitions, including opposite-side probing.
+  active_nom_surface_i = ASSIGN/surface_i
+  active_nom_surface_j = ASSIGN/surface_j
+  active_nom_surface_k = ASSIGN/surface_k
+
+  form_point_name = ASSIGN/CONCAT(edge_point_name,'_FORM')
+  edge_measure_name = ASSIGN/CONCAT(edge_point_name,'_MEAS')
+  plane_name = ASSIGN/CONCAT(edge_point_name,'_PLN')
+
+  $$ Nominal technical surface location. It contains all planned technical
+  $$ shifts but no reference deviation and no measured surface deviation.
+  form_nom_x = ASSIGN/plan_x - edge_i * dist_form_pt + $
+    VECX(surface_vec) * surface_shift + surface_i * moffset
+  form_nom_y = ASSIGN/plan_y - edge_j * dist_form_pt + $
+    VECY(surface_vec) * surface_shift + surface_j * moffset
+  form_nom_z = ASSIGN/plan_z - edge_k * dist_form_pt + $
+    VECZ(surface_vec) * surface_shift + surface_k * moffset
+
+  $$ Actual probing center additionally follows the reference deviations.
+  form_x = ASSIGN/form_nom_x + ref_offset_x
+  form_y = ASSIGN/form_nom_y + ref_offset_y
+  form_z = ASSIGN/form_nom_z + ref_offset_z
+
+  IF/(surface_point_count .LT. 3)
+    $$ ONE-FORM-POINT STRATEGY
+    F(@form_point_name)=FEAT/POINT,CART,$
+      form_nom_x,form_nom_y,form_nom_z,$
+      surface_i,surface_j,surface_k
+    MEAS/POINT,F(@form_point_name),1
+      PTMEAS/CART,$
+        form_x,form_y,form_z,$
+        surface_i,surface_j,surface_k
+    ENDMES
+    form_act_x = OBTAIN/FA(@form_point_name),3
+    form_act_y = OBTAIN/FA(@form_point_name),4
+    form_act_z = OBTAIN/FA(@form_point_name),5
+    surface_deviation = ASSIGN/$
+      (form_act_x - form_x) * surface_i + $
+      (form_act_y - form_y) * surface_j + $
+      (form_act_z - form_z) * surface_k
+    edge_surface_x = ASSIGN/plan_x + ref_offset_x + $
+      VECX(surface_vec) * surface_shift + surface_i * moffset + $
+      surface_i * surface_deviation
+    edge_surface_y = ASSIGN/plan_y + ref_offset_y + $
+      VECY(surface_vec) * surface_shift + surface_j * moffset + $
+      surface_j * surface_deviation
+    edge_surface_z = ASSIGN/plan_z + ref_offset_z + $
+      VECZ(surface_vec) * surface_shift + surface_k * moffset + $
+      surface_k * surface_deviation
+    clear_form_x = ASSIGN/form_act_x + surface_i * clearance_distance
+    clear_form_y = ASSIGN/form_act_y + surface_j * clearance_distance
+    clear_form_z = ASSIGN/form_act_z + surface_k * clearance_distance
+  ELSE
+    $$ SURROUNDING-PLANE STRATEGY
+    pi_value = ASSIGN/3.14159265358979
+    active_surface_vec = ASSIGN/VCART($
+      surface_i,surface_j,surface_k)
+    IF/(ABS(surface_i) .LT. 0.9)
+      reference_vec = ASSIGN/VCART(1.0,0.0,0.0)
+    ELSE
+      reference_vec = ASSIGN/VCART(0.0,1.0,0.0)
+    ENDIF
+    basis1_vec = ASSIGN/VUNIT($
+      VCROSS(active_surface_vec,reference_vec))
+    basis2_vec = ASSIGN/VUNIT($
+      VCROSS(active_surface_vec,basis1_vec))
+    basis1_i = ASSIGN/VECX(basis1_vec)
+    basis1_j = ASSIGN/VECY(basis1_vec)
+    basis1_k = ASSIGN/VECZ(basis1_vec)
+    basis2_i = ASSIGN/VECX(basis2_vec)
+    basis2_j = ASSIGN/VECY(basis2_vec)
+    basis2_k = ASSIGN/VECZ(basis2_vec)
+
+    $$ EP1_PLN nominal includes material side and moffset. PTMEAS additionally
+    $$ contains reference deviations, so only real/reference deviations remain.
+    F(@plane_name)=FEAT/PLANE,CART,$
+      form_nom_x,form_nom_y,form_nom_z,$
+      surface_i,surface_j,surface_k
+    MEAS/PLANE,F(@plane_name),surface_point_count
+      DO/loop,1,surface_point_count
+        angle_value = ASSIGN/$
+          2.0 * pi_value * $
+          (loop - 1) / surface_point_count
+        point_x = ASSIGN/form_x + surface_point_distance * $
+          (COS(angle_value) * basis1_i + SIN(angle_value) * basis2_i)
+        point_y = ASSIGN/form_y + surface_point_distance * $
+          (COS(angle_value) * basis1_j + SIN(angle_value) * basis2_j)
+        point_z = ASSIGN/form_z + surface_point_distance * $
+          (COS(angle_value) * basis1_k + SIN(angle_value) * basis2_k)
+        PTMEAS/CART,$
+          point_x,point_y,point_z,$
+          surface_i,surface_j,surface_k
+      ENDDO
+    ENDMES
+
+    plane_x = OBTAIN/FA(@plane_name),3
+    plane_y = OBTAIN/FA(@plane_name),4
+    plane_z = OBTAIN/FA(@plane_name),5
+    plane_i = OBTAIN/FA(@plane_name),6
+    plane_j = OBTAIN/FA(@plane_name),7
+    plane_k = OBTAIN/FA(@plane_name),8
+    surface_i = ASSIGN/plane_i
+    surface_j = ASSIGN/plane_j
+    surface_k = ASSIGN/plane_k
+
+    $$ Adapt the edge probing vector to the actual measured plane.
+    edge_dot_surface = ASSIGN/$
+      nom_edge_i * surface_i + $
+      nom_edge_j * surface_j + $
+      nom_edge_k * surface_k
+    actual_edge_i = ASSIGN/nom_edge_i - edge_dot_surface * surface_i
+    actual_edge_j = ASSIGN/nom_edge_j - edge_dot_surface * surface_j
+    actual_edge_k = ASSIGN/nom_edge_k - edge_dot_surface * surface_k
+    actual_edge_vec = ASSIGN/VUNIT($
+      VCART(actual_edge_i,actual_edge_j,actual_edge_k))
+    edge_i = ASSIGN/VECX(actual_edge_vec)
+    edge_j = ASSIGN/VECY(actual_edge_vec)
+    edge_k = ASSIGN/VECZ(actual_edge_vec)
+
+    $$ Reuse _MEAS as the only point helper. Define it nominally at the
+    $$ technical trim-point position on the planned offset/material plane.
+    edge_measure_nom_x = ASSIGN/plan_x + $
+      VECX(surface_vec) * surface_shift + active_nom_surface_i * moffset - $
+      active_nom_surface_i * probing_depth
+    edge_measure_nom_y = ASSIGN/plan_y + $
+      VECY(surface_vec) * surface_shift + active_nom_surface_j * moffset - $
+      active_nom_surface_j * probing_depth
+    edge_measure_nom_z = ASSIGN/plan_z + $
+      VECZ(surface_vec) * surface_shift + active_nom_surface_k * moffset - $
+      active_nom_surface_k * probing_depth
+    F(@edge_measure_name)=FEAT/POINT,CART,$
+      edge_measure_nom_x,edge_measure_nom_y,edge_measure_nom_z,$
+      edge_i,edge_j,edge_k
+
+    $$ Give _MEAS the referenced nominal trim point as an actual construction
+    $$ operand, then project it to the measured offset plane.
+    FA(@edge_measure_name)=FEAT/POINT,CART,$
+      plan_x + ref_offset_x,$
+      plan_y + ref_offset_y,$
+      plan_z + ref_offset_z,$
+      surface_i,surface_j,surface_k
+    CONST/POINT,F(@edge_measure_name),PROJPT,$
+      FA(@plane_name),$
+      FA(@edge_measure_name)
+    edge_surface_x = OBTAIN/FA(@edge_measure_name),3
+    edge_surface_y = OBTAIN/FA(@edge_measure_name),4
+    edge_surface_z = OBTAIN/FA(@edge_measure_name),5
+
+    $$ No PARTO helper feature is created. The projected offset-plane point
+    $$ stored in edge_surface_x/y/z is retained. After the physical edge hit,
+    $$ the exact normal distance to the desired output plane is calculated.
+    $$ Restore the nominal _MEAS definition before physical measurement.
+    F(@edge_measure_name)=FEAT/POINT,CART,$
+      edge_measure_nom_x,edge_measure_nom_y,edge_measure_nom_z,$
+      edge_i,edge_j,edge_k
+  ENDIF
+
+  $$ Common safe bypass and technical edge measurement.
+  clear_edge_x = ASSIGN/edge_surface_x + $
+    edge_i * clearance_distance + surface_i * clearance_distance
+  clear_edge_y = ASSIGN/edge_surface_y + $
+    edge_j * clearance_distance + surface_j * clearance_distance
+  clear_edge_z = ASSIGN/edge_surface_z + $
+    edge_k * clearance_distance + surface_k * clearance_distance
+  GOTO/clear_edge_x,clear_edge_y,clear_edge_z
+  edge_measure_x = ASSIGN/edge_surface_x - surface_i * probing_depth
+  edge_measure_y = ASSIGN/edge_surface_y - surface_j * probing_depth
+  edge_measure_z = ASSIGN/edge_surface_z - surface_k * probing_depth
+
+  IF/(surface_point_count .LT. 3)
+    $$ Nominal MEAS includes all planned technical shifts.
+    edge_measure_nom_x = ASSIGN/plan_x + $
+      VECX(surface_vec) * surface_shift + active_nom_surface_i * moffset - $
+      active_nom_surface_i * probing_depth
+    edge_measure_nom_y = ASSIGN/plan_y + $
+      VECY(surface_vec) * surface_shift + active_nom_surface_j * moffset - $
+      active_nom_surface_j * probing_depth
+    edge_measure_nom_z = ASSIGN/plan_z + $
+      VECZ(surface_vec) * surface_shift + active_nom_surface_k * moffset - $
+      active_nom_surface_k * probing_depth
+    F(@edge_measure_name)=FEAT/POINT,CART,$
+      edge_measure_nom_x,edge_measure_nom_y,edge_measure_nom_z,$
+      nom_edge_i,nom_edge_j,nom_edge_k
+  ENDIF
+
+  MEAS/POINT,F(@edge_measure_name),1
+    PTMEAS/CART,$
+      edge_measure_x,edge_measure_y,edge_measure_z,$
+      edge_i,edge_j,edge_k
+  ENDMES
+
+  IF/(surface_point_count .LT. 3)
+    $$ Remove planned technical displacement from final public result only.
+    technical_surface_shift = ASSIGN/probing_depth - moffset
+    result_shift_x = ASSIGN/$
+      0.0 - VECX(surface_vec) * surface_shift + $
+      surface_i * technical_surface_shift
+    result_shift_y = ASSIGN/$
+      0.0 - VECY(surface_vec) * surface_shift + $
+      surface_j * technical_surface_shift
+    result_shift_z = ASSIGN/$
+      0.0 - VECZ(surface_vec) * surface_shift + $
+      surface_k * technical_surface_shift
+    CONST/POINT,F(@edge_point_name),MOVEPT,$
+      FA(@edge_measure_name),$
+      result_shift_x,result_shift_y,result_shift_z
+  ELSE
+    $$ Surrounding-plane result correction.
+    $$ _MEAS is measured at probing_depth below the actual technical plane.
+    $$ Reverse probing_depth, moffset and any material-side shift together
+    $$ along the actual measured plane normal. This keeps the result consistent
+    $$ when the measured surface is tilted.
+    $$ TEST: explicit material-return direction matrix.
+    $$ VW normal and Daimler inverted: no thickness return.
+    $$ VW opposite side and Daimler non-inverted: return thickness against
+    $$ the actual measured plane normal.
+    material_return_shift = ASSIGN/0.0
+    IF/(ABS(thickness) .GE. 0.000001)
+      IF/(((vector_convention .EQ. 0) .AND. (inverse_direction .EQ. 1)) .OR. $
+          ((vector_convention .EQ. 1) .AND. (inverse_direction .EQ. 0)))
+        material_return_shift = ASSIGN/0.0 - thickness
+      ENDIF
+    ENDIF
+    technical_surface_shift = ASSIGN/$
+      probing_depth - moffset + material_return_shift
+    result_shift_x = ASSIGN/surface_i * technical_surface_shift
+    result_shift_y = ASSIGN/surface_j * technical_surface_shift
+    result_shift_z = ASSIGN/surface_k * technical_surface_shift
+    CONST/POINT,F(@edge_point_name),MOVEPT,$
+      FA(@edge_measure_name),$
+      result_shift_x,result_shift_y,result_shift_z
+  ENDIF
+ENDMAC
+
 $$ ===================== GENERIC TOLERANCE FUNCTIONS ==========================
 
 $$ ----------------------------------------------------------------------------
