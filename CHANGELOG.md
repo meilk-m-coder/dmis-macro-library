@@ -6,6 +6,17 @@ The project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Planned
+
+- Additional validation of measurement strategies in WM | Quartis
+- Additional reusable DMIS measurement strategies
+- Further customer-specific strategy wrappers
+- Review and stabilization of the public macro interfaces
+- Extended automated and manual test coverage
+- Generic tolerance and output functions for additional feature types
+
+## [0.2.0] - 2026-12-20
+
 ### Added - Edge / Trim Point Measurement
 
 - Added `EDGE_POINT_MEASURE` to `src/QuartisSystemMacros.dmi` without splitting the existing Quartis system macro library.
@@ -39,15 +50,6 @@ The project follows [Semantic Versioning](https://semver.org/).
 - The recorded integration results do not certify collision-free operation or suitability for production use.
 - The historical tilted-plane diagnostic must not be treated as an ordinary regression test of the unmodified productive library.
 - Additional verification remains open for selected nonzero-offset, actual-plane-normal, and vector-degeneracy cases.
-
-### Planned
-
-- Additional validation of measurement strategies in WM | Quartis
-- Additional reusable DMIS measurement strategies
-- Further customer-specific strategy wrappers
-- Review and stabilization of the public macro interfaces
-- Extended automated and manual test coverage
-- Generic tolerance and output functions for additional feature types
 
 ## [0.1.0] - Initial Development Release
 
